@@ -47,7 +47,7 @@ class Sewa_C extends Controller
                 'kode_sewa' => $kode,
                 'no_plat'   => $no_plat,
                 'hrg_sewa'  => $ambilhrg['hrg_hari'] ?? 0,
-                'n_hari'    => 0
+                'n_hari'    => 1
             ];
             $dtpilih = $sewa->simpandetail($data_pilih);
         } else {
