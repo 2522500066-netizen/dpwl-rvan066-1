@@ -2,9 +2,23 @@
 
 class Sewa_C extends Controller
 {
+    private function info_user()
+    {
+        $email = $this->session->userdata('emailuser') ?? '';
+
+        $info['nm_user'] = !empty($email)
+            ? explode('@', $email)[0]
+            : 'Revandisastra';
+
+        return $info;
+    }
+
+    // =========================================================
+    // BAGIAN 1: TRANSAKSI DARI SISI PENYEWA / PELANGGAN (SHOP)
+    // =========================================================
+
     public function simpan($no_plat = null)
     {
-        // 1. Cek sesi login penyewa
         $email = $this->session->userdata('EmailPlg');
         if (empty($email)) {
             echo "<script>
@@ -14,18 +28,13 @@ class Sewa_C extends Controller
             exit;
         }
 
-        // 2. Ambil & decode no_plat dari URL
         $no_plat = rawurldecode((string) $no_plat);
-
-        // 3. Load model Sewa_M
         $sewa = $this->load->model('m_shop/Sewa_M');
 
-        // 4. Cek apakah sudah ada transaksi dengan status 'Keranjang'
         $kode = $sewa->CekTransaksi($email);
         $hasil = false;
         if (!$kode) {
             $kode = $sewa->buat_kode_sewa();
-            // HEADER: Tabel sewa
             $data_sewa = [
                 'kode_sewa'   => $kode,
                 'tgl_mulai'   => date('Y-m-d'),
@@ -36,12 +45,12 @@ class Sewa_C extends Controller
             $hasil = $sewa->simpan($data_sewa);
         }
 
-        // 5. Cek keberadaan data mobil di keranjang
         $cekdata = $sewa->CekDataPilih($kode, $no_plat);
         if (!$cekdata) {
-            // Data detail
             $hrgmobil = $this->load->model('m_master/Mobil_M');
-            $ambilhrg = $hrgmobil->detailmobil($no_plat);
+            $ambilhrg = method_exists($hrgmobil, 'detailmobil')
+                ? $hrgmobil->detailmobil($no_plat)
+                : $hrgmobil->get_by_id($no_plat);
 
             $data_pilih = [
                 'kode_sewa' => $kode,
@@ -58,7 +67,6 @@ class Sewa_C extends Controller
             exit;
         }
 
-        // 6. Notifikasi hasil penyimpanan detail
         if ($hasil !== false || $dtpilih !== false) {
             echo "<script>
                 alert('Mobil berhasil dimasukkan ke keranjang! Kode Sewa: " . $kode . "');
@@ -107,7 +115,7 @@ class Sewa_C extends Controller
         $hapus = $mobil->HapusDtKeranjang($no_plat, $kode_sewa);
         if ($hapus) {
             echo "<script>alert('Data mobil dikeranjang berhasil dihapus!');
-            window.location.href = '" . base_url('Sewa_C/keranjang') . "';
+            window.location.href = '" . base_url('?url=c_shop/Sewa_C/keranjang') . "';
             </script>";
         } else {
             echo "<script>alert('Data mobil dikeranjang gagal dihapus!');window.history.back();</script>";
@@ -121,19 +129,13 @@ class Sewa_C extends Controller
         $tgl_selesai = $_POST['tgl_selesai'] ?? '';
         $wkt_ambil   = $_POST['wkt_ambil'] ?? '';
 
-        // Validasi format tanggal
         $mulai   = DateTime::createFromFormat('Y-m-d', $tgl_mulai);
         $selesai = DateTime::createFromFormat('Y-m-d', $tgl_selesai);
-
-        // Hitung lama sewa berdasarkan selisih tanggal
-        $n_hari = $mulai->diff($selesai)->days;
-
-        // Jika tanggal sama, dianggap menyewa minimal 1 hari
+        $n_hari  = $mulai->diff($selesai)->days;
         if ($n_hari < 1) {
             $n_hari = 1;
         }
 
-        // Ubah format datetime-local menjadi format MySQL
         $wkt_ambil = str_replace('T', ' ', $wkt_ambil);
 
         $model = $this->load->model('m_shop/Sewa_M');
@@ -151,7 +153,7 @@ class Sewa_C extends Controller
         } else {
             $this->session->set_flashdata('pesan', 'Keranjang gagal diperbarui...');
         }
-        redirect('Sewa_C/keranjang');
+        redirect('?url=c_shop/Sewa_C/keranjang');
     }
 
     public function checkout($kode_sewa)
@@ -188,12 +190,137 @@ class Sewa_C extends Controller
         if ($hasil) {
             echo "<script>
                 alert('Transaksi berhasil diajukan. Silakan lanjutkan pembayaran DP 30% dari total Pembayaran...');
-                window.location.href = '" . base_url('Shopping') . "';
+                window.location.href = '" . base_url('?url=Shopping') . "';
             </script>";
         } else {
             echo "<script>
                 alert('Pengajuan transaksi gagal.');
-                window.location.href = '" . base_url('Sewa_C/keranjang') . "';
+                window.location.href = '" . base_url('?url=c_shop/Sewa_C/keranjang') . "';
+            </script>";
+        }
+    }
+
+    // =========================================================
+    // BAGIAN 2: HALAMAN ADMIN (DATA SEWA, VERIFIKASI, INPUT)
+    // =========================================================
+
+    public function admin_index()
+    {
+        $model = $this->load->model('m_shop/Sewa_M');
+
+        $dt['kode_baru'] = $model->buat_kode_sewa();
+        $dt['sewa']      = $model->GetAllSewaAdmin();
+        $dt['dtmobil']   = $model->GetMobilAdmin();
+        $dt['dtpenyewa'] = $model->GetPenyewaAdmin();
+
+        $info = $this->info_user();
+
+        $this->load->view('layout/header');
+        $this->load->view('layout/sidebar', $info);
+        $this->load->view('v_master_shop/sewa_view', $dt);
+        $this->load->view('layout/footer');
+    }
+
+    public function verifikasi($kode_sewa)
+    {
+        $model = $this->load->model('m_shop/Sewa_M');
+        if ($model->ubah_status_sewa($kode_sewa, 'Verifikasi')) {
+            echo "<script>
+                alert('Transaksi berhasil diverifikasi!');
+                window.location.href = '" . base_url('?url=c_shop/Sewa_C/admin_index') . "';
+            </script>";
+        } else {
+            echo "<script>
+                alert('Gagal memverifikasi transaksi!');
+                window.history.back();
+            </script>";
+        }
+    }
+
+    public function batal_verifikasi($kode_sewa)
+    {
+        $model = $this->load->model('m_shop/Sewa_M');
+        if ($model->ubah_status_sewa($kode_sewa, 'Diajukan')) {
+            echo "<script>
+                alert('Verifikasi transaksi dibatalkan!');
+                window.location.href = '" . base_url('?url=c_shop/Sewa_C/admin_index') . "';
+            </script>";
+        } else {
+            echo "<script>
+                alert('Gagal membatalkan verifikasi!');
+                window.history.back();
+            </script>";
+        }
+    }
+
+    public function admin_tambah()
+    {
+        $sewa = $this->load->model('m_shop/Sewa_M');
+        $hrgmobil = $this->load->model('m_master/Mobil_M');
+
+        $kode_sewa   = trim($_POST['kode_sewa'] ?? $sewa->buat_kode_sewa());
+        $user_plg    = trim($_POST['user_plg'] ?? '');
+        $no_plat     = trim($_POST['no_plat'] ?? '');
+        $tgl_mulai   = trim($_POST['tgl_mulai'] ?? date('Y-m-d'));
+        $tgl_selesai = trim($_POST['tgl_selesai'] ?? date('Y-m-d'));
+        $wkt_ambil   = str_replace('T', ' ', trim($_POST['wkt_ambil'] ?? date('Y-m-d H:i:s')));
+        $status_sewa = trim($_POST['status_sewa'] ?? 'Diajukan');
+
+        $mulai   = DateTime::createFromFormat('Y-m-d', $tgl_mulai);
+        $selesai = DateTime::createFromFormat('Y-m-d', $tgl_selesai);
+        $n_hari  = ($mulai && $selesai) ? $mulai->diff($selesai)->days : 1;
+        if ($n_hari < 1) {
+            $n_hari = 1;
+        }
+
+        $ambilhrg = method_exists($hrgmobil, 'detailmobil')
+            ? $hrgmobil->detailmobil($no_plat)
+            : $hrgmobil->get_by_id($no_plat);
+        $hrg_sewa = $ambilhrg['hrg_hari'] ?? 0;
+
+        $data_sewa = [
+            'kode_sewa'   => $kode_sewa,
+            'tgl_mulai'   => $tgl_mulai,
+            'tgl_selesai' => $tgl_selesai,
+            'wkt_ambil'   => $wkt_ambil,
+            'status_sewa' => $status_sewa,
+            'user_plg'    => $user_plg
+        ];
+        $simpan_header = $sewa->SimpanSewaAdmin($data_sewa);
+
+        $data_pilih = [
+            'kode_sewa' => $kode_sewa,
+            'no_plat'   => $no_plat,
+            'hrg_sewa'  => $hrg_sewa,
+            'n_hari'    => $n_hari
+        ];
+        $simpan_detail = $sewa->simpandetail($data_pilih);
+
+        if ($simpan_header && $simpan_detail) {
+            echo "<script>
+                alert('Data sewa berhasil ditambahkan! Kode Sewa: " . $kode_sewa . "');
+                window.location.href = '" . base_url('?url=c_shop/Sewa_C/admin_index') . "';
+            </script>";
+        } else {
+            echo "<script>
+                alert('Gagal menyimpan data sewa!');
+                window.history.back();
+            </script>";
+        }
+    }
+
+    public function admin_hapus($kode_sewa)
+    {
+        $sewa = $this->load->model('m_shop/Sewa_M');
+        if ($sewa->HapusSewaAdmin($kode_sewa)) {
+            echo "<script>
+                alert('Transaksi sewa berhasil dihapus!');
+                window.location.href = '" . base_url('?url=c_shop/Sewa_C/admin_index') . "';
+            </script>";
+        } else {
+            echo "<script>
+                alert('Gagal menghapus transaksi sewa!');
+                window.history.back();
             </script>";
         }
     }

@@ -20,7 +20,6 @@ class Sewa_M extends Model
     // Simpan header
     public function simpan($data_sewa)
     {
-        // Simpan HEADER ke tabel sewa
         $sql = $this->db->prepare(
             "INSERT INTO sewa
             (kode_sewa, tgl_mulai, tgl_selesai, status_sewa, user_plg)
@@ -44,7 +43,6 @@ class Sewa_M extends Model
     // Simpan Detail
     public function simpandetail($data_pilih)
     {
-        // Simpan DETAIL ke tabel pilih
         $sql = $this->db->prepare(
             "INSERT INTO pilih
             (kode_sewa, no_plat, hrg_sewa, n_hari)
@@ -141,7 +139,6 @@ class Sewa_M extends Model
     // Update detail keranjang
     public function updatekeranjang($data)
     {
-        // Update tabel sewa
         $stmt1 = $this->db->prepare("UPDATE sewa SET tgl_mulai = ?, tgl_selesai = ?, wkt_ambil = ? WHERE kode_sewa = ?");
         $stmt1->bind_param(
             "ssss",
@@ -153,7 +150,6 @@ class Sewa_M extends Model
         $stmt1->execute();
         $stmt1->close();
 
-        // Update tabel pilih
         $stmt2 = $this->db->prepare("UPDATE pilih SET n_hari = ? WHERE kode_sewa = ?");
         $stmt2->bind_param(
             "is",
@@ -192,6 +188,108 @@ class Sewa_M extends Model
         $stmt->bind_param("s", $kode_sewa);
         $hasil = $stmt->execute();
         $stmt->close();
+        return $hasil;
+    }
+
+    // =========================================================
+    // BAGIAN ADMIN DATA SEWA (TAMPIL, INPUT, VERIFIKASI, HAPUS)
+    // =========================================================
+
+    public function GetAllSewaAdmin()
+    {
+        // 1. Ambil mapping email => nama dari tabel penyewa secara otomatis
+        $map_penyewa = [];
+        $res_plg = $this->db->query("SELECT * FROM penyewa");
+        if ($res_plg) {
+            while ($row = $res_plg->fetch_assoc()) {
+                $email = $row['email'] ?? $row['email_plg'] ?? $row['user_plg'] ?? $row['EmailPlg'] ?? '';
+                $nama  = $row['nm_plg'] ?? $row['nama_plg'] ?? $row['nm_penyewa'] ?? $row['nama'] ?? $row['NmPlg'] ?? $email;
+                if ($email !== '') {
+                    $map_penyewa[strtolower($email)] = $nama;
+                }
+            }
+        }
+
+        // 2. Ambil data sewa & detail mobil tanpa bergantung pada nama kolom tabel penyewa
+        $sql = $this->db->prepare(
+            "SELECT sewa.*, 
+                    GROUP_CONCAT(CONCAT(mobil.nm_mobil, ' (', pilih.no_plat, ') - ', pilih.n_hari, ' hari') SEPARATOR '<br>') AS list_mobil
+             FROM sewa
+             LEFT JOIN pilih ON sewa.kode_sewa = pilih.kode_sewa
+             LEFT JOIN mobil ON pilih.no_plat = mobil.no_plat
+             WHERE sewa.status_sewa != 'Keranjang'
+             GROUP BY sewa.kode_sewa
+             ORDER BY sewa.kode_sewa DESC"
+        );
+        $sql->execute();
+        $data = $sql->get_result()->fetch_all(MYSQLI_ASSOC);
+
+        // 3. Pasangkan nama penyewa ke setiap baris transaksi
+        foreach ($data as &$row) {
+            $key = strtolower($row['user_plg'] ?? '');
+            $row['nama_penyewa'] = $map_penyewa[$key] ?? $row['user_plg'];
+        }
+
+        return $data;
+    }
+
+    public function ubah_status_sewa($kode_sewa, $status)
+    {
+        $sql = $this->db->prepare("UPDATE sewa SET status_sewa = ? WHERE kode_sewa = ?");
+        $sql->bind_param("ss", $status, $kode_sewa);
+        $hasil = $sql->execute();
+        $sql->close();
+        return $hasil;
+    }
+
+    public function GetMobilAdmin()
+    {
+        $sql = $this->db->prepare("SELECT * FROM mobil");
+        $sql->execute();
+        $hasil = $sql->get_result();
+        return $hasil->fetch_all(MYSQLI_ASSOC);
+    }
+
+    public function GetPenyewaAdmin()
+    {
+        $sql = $this->db->prepare("SELECT * FROM penyewa");
+        $sql->execute();
+        $hasil = $sql->get_result();
+        return $hasil->fetch_all(MYSQLI_ASSOC);
+    }
+
+    public function SimpanSewaAdmin($data)
+    {
+        $sql = $this->db->prepare(
+            "INSERT INTO sewa (kode_sewa, tgl_mulai, tgl_selesai, wkt_ambil, status_sewa, user_plg)
+             VALUES (?, ?, ?, ?, ?, ?)"
+        );
+        $sql->bind_param(
+            "ssssss",
+            $data['kode_sewa'],
+            $data['tgl_mulai'],
+            $data['tgl_selesai'],
+            $data['wkt_ambil'],
+            $data['status_sewa'],
+            $data['user_plg']
+        );
+        $hasil = $sql->execute();
+        $sql->close();
+        return $hasil;
+    }
+
+    public function HapusSewaAdmin($kode_sewa)
+    {
+        $stmt1 = $this->db->prepare("DELETE FROM pilih WHERE kode_sewa = ?");
+        $stmt1->bind_param("s", $kode_sewa);
+        $stmt1->execute();
+        $stmt1->close();
+
+        $stmt2 = $this->db->prepare("DELETE FROM sewa WHERE kode_sewa = ?");
+        $stmt2->bind_param("s", $kode_sewa);
+        $hasil = $stmt2->execute();
+        $stmt2->close();
+
         return $hasil;
     }
 }
