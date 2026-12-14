@@ -15,25 +15,25 @@
             <div class="row mb-2">
                 <div class="col-md-4 font-weight-bold">Kode Transaksi</div>
                 <div class="col-md-8">
-                    <?= htmlspecialchars($kode_sewa) ?>
+                    <?= htmlspecialchars($kode_sewa ?? '') ?>
                 </div>
             </div>
             <div class="row mb-2">
                 <div class="col-md-4 font-weight-bold">Tanggal Mulai</div>
                 <div class="col-md-8">
-                    <?= date('d M Y', strtotime($tgl_mulai)) ?>
+                    <?= !empty($tgl_mulai) ? date('d M Y', strtotime($tgl_mulai)) : '-' ?>
                 </div>
             </div>
             <div class="row mb-2">
                 <div class="col-md-4 font-weight-bold">Tanggal Selesai</div>
                 <div class="col-md-8">
-                    <?= date('d M Y', strtotime($tgl_selesai)) ?>
+                    <?= !empty($tgl_selesai) ? date('d M Y', strtotime($tgl_selesai)) : '-' ?>
                 </div>
             </div>
             <div class="row mb-2">
                 <div class="col-md-4 font-weight-bold">Waktu Pengambilan</div>
                 <div class="col-md-8">
-                    <?= date('d M Y H:i', strtotime($wkt_ambil)) ?>
+                    <?= !empty($wkt_ambil) ? date('d M Y H:i', strtotime($wkt_ambil)) : '-' ?>
                 </div>
             </div>
         </div>

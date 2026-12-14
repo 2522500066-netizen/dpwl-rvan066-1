@@ -23,7 +23,7 @@ class Sewa_C extends Controller
         if (empty($email)) {
             echo "<script>
                 alert('Silakan login sebagai penyewa terlebih dahulu!');
-                window.location.href = '" . base_url('?url=Login_C/penyewa') . "';
+                window.location.href = '" . base_url('Login_C/penyewa') . "';
             </script>";
             exit;
         }
@@ -62,7 +62,7 @@ class Sewa_C extends Controller
         } else {
             echo "<script>
                 alert('Mobil Sudah dipilih..!');
-                window.location.href = '" . base_url('?url=Shopping/index') . "';
+                window.location.href = '" . base_url('Shopping/index') . "';
             </script>";
             exit;
         }
@@ -70,13 +70,13 @@ class Sewa_C extends Controller
         if ($hasil !== false || $dtpilih !== false) {
             echo "<script>
                 alert('Mobil berhasil dimasukkan ke keranjang! Kode Sewa: " . $kode . "');
-                window.location.href = '" . base_url('?url=Shopping/index') . "';
+                window.location.href = '" . base_url('Shopping/index') . "';
             </script>";
             exit;
         } else {
             echo "<script>
                 alert('Gagal memasukkan mobil ke keranjang!');
-                window.location.href = '" . base_url('?url=Shopping/index') . "';
+                window.location.href = '" . base_url('Shopping/index') . "';
             </script>";
             exit;
         }
@@ -88,7 +88,7 @@ class Sewa_C extends Controller
         if (empty($email)) {
             echo "<script>
                 alert('Silakan login sebagai penyewa terlebih dahulu!');
-                window.location.href = '" . base_url('?url=Login_C/penyewa') . "';
+                window.location.href = '" . base_url('Login_C/penyewa') . "';
             </script>";
             exit;
         }
@@ -115,7 +115,7 @@ class Sewa_C extends Controller
         $hapus = $mobil->HapusDtKeranjang($no_plat, $kode_sewa);
         if ($hapus) {
             echo "<script>alert('Data mobil dikeranjang berhasil dihapus!');
-            window.location.href = '" . base_url('?url=c_shop/Sewa_C/keranjang') . "';
+            window.location.href = '" . base_url('Sewa_C/keranjang') . "';
             </script>";
         } else {
             echo "<script>alert('Data mobil dikeranjang gagal dihapus!');window.history.back();</script>";
@@ -153,7 +153,7 @@ class Sewa_C extends Controller
         } else {
             $this->session->set_flashdata('pesan', 'Keranjang gagal diperbarui...');
         }
-        redirect('?url=c_shop/Sewa_C/keranjang');
+        redirect('Sewa_C/keranjang');
     }
 
     public function checkout($kode_sewa)
@@ -190,12 +190,73 @@ class Sewa_C extends Controller
         if ($hasil) {
             echo "<script>
                 alert('Transaksi berhasil diajukan. Silakan lanjutkan pembayaran DP 30% dari total Pembayaran...');
-                window.location.href = '" . base_url('?url=Shopping') . "';
+                window.location.href = '" . base_url('Shopping') . "';
             </script>";
         } else {
             echo "<script>
                 alert('Pengajuan transaksi gagal.');
-                window.location.href = '" . base_url('?url=c_shop/Sewa_C/keranjang') . "';
+                window.location.href = '" . base_url('Sewa_C/keranjang') . "';
+            </script>";
+        }
+    }
+
+    public function simpanPembayaran($kode_sewa = null)
+    {
+        $model      = $this->load->model('m_shop/Sewa_M');
+        $bayarModel = $this->load->model('m_shop/Bayar_M');
+
+        $kode_sewa = trim($_POST['kode_sewa'] ?? (string) $kode_sewa);
+        $tgl_bayar = date('Y-m-d');
+        $metode    = trim($_POST['metode'] ?? 'Transfer Bank');
+
+        // Hitung nominal DP 30% otomatis dari data checkout
+        $dtcheckout = $model->datacheckout($kode_sewa);
+        $total_sewa = 0;
+        foreach ($dtcheckout as $m) {
+            $total_sewa += ($m['hrg_sewa'] * $m['n_hari']);
+        }
+        $jml_bayar = $total_sewa * 0.30;
+
+        // Upload bukti transfer (membaca input name="ft_byr" dari bayar_view.php)
+        $nama_file = '';
+        $file_key = null;
+        foreach (['ft_byr', 'bukti_bayar', 'bukti', 'foto_bukti'] as $key) {
+            if (!empty($_FILES[$key]['name'])) {
+                $file_key = $key;
+                break;
+            }
+        }
+
+        if ($file_key !== null) {
+            $ext = pathinfo($_FILES[$file_key]['name'], PATHINFO_EXTENSION);
+            $nama_file = 'bukti_' . $kode_sewa . '_' . time() . '.' . $ext;
+            $tujuan = 'assets/img/bukti/' . $nama_file;
+            if (!is_dir('assets/img/bukti')) {
+                mkdir('assets/img/bukti', 0777, true);
+            }
+            move_uploaded_file($_FILES[$file_key]['tmp_name'], $tujuan);
+        }
+
+        $data = [
+            'kode_bayar' => $bayarModel->buat_kode_bayar(),
+            'kode_sewa'  => $kode_sewa,
+            'tgl_bayar'  => $tgl_bayar,
+            'jml_bayar'  => $jml_bayar,
+            'metode'     => $metode,
+            'ft_byr'     => $nama_file
+        ];
+
+        $hasil = $bayarModel->simpanBayar($data);
+
+        if ($hasil) {
+            echo "<script>
+                alert('Bukti pembayaran berhasil dikirim! Menunggu verifikasi admin.');
+                window.location.href = '" . base_url('Bayar_C/daftarPembayaran') . "';
+            </script>";
+        } else {
+            echo "<script>
+                alert('Gagal menyimpan pembayaran!');
+                window.history.back();
             </script>";
         }
     }

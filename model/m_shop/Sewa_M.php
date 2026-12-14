@@ -191,6 +191,43 @@ class Sewa_M extends Model
         return $hasil;
     }
 
+    // Simpan data pembayaran dari penyewa
+    public function simpanPembayaran($data)
+    {
+        // Membuat tabel pembayaran otomatis jika belum tersedia di database
+        $this->db->query(
+            "CREATE TABLE IF NOT EXISTS pembayaran (
+                id_bayar INT AUTO_INCREMENT PRIMARY KEY,
+                kode_sewa VARCHAR(20) NOT NULL,
+                tgl_bayar DATE NOT NULL,
+                jml_bayar DOUBLE NOT NULL,
+                metode VARCHAR(50) DEFAULT NULL,
+                bukti_bayar VARCHAR(255) DEFAULT NULL
+            )"
+        );
+
+        $sql = $this->db->prepare(
+            "INSERT INTO pembayaran (kode_sewa, tgl_bayar, jml_bayar, metode, bukti_bayar)
+             VALUES (?, ?, ?, ?, ?)"
+        );
+        $sql->bind_param(
+            "ssdss",
+            $data['kode_sewa'],
+            $data['tgl_bayar'],
+            $data['jml_bayar'],
+            $data['metode'],
+            $data['bukti_bayar']
+        );
+        $hasil = $sql->execute();
+        $sql->close();
+
+        if ($hasil) {
+            $this->ubah_status_sewa($data['kode_sewa'], 'Menunggu Verifikasi');
+        }
+
+        return $hasil;
+    }
+
     // =========================================================
     // BAGIAN ADMIN DATA SEWA (TAMPIL, INPUT, VERIFIKASI, HAPUS)
     // =========================================================
